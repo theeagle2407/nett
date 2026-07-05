@@ -1,0 +1,21 @@
+# dependencies
+node_modules/
+
+# next.js
+web/.next/
+web/out/
+
+# hardhat
+contracts/artifacts/
+contracts/cache/
+contracts/types/
+contracts/coverage/
+
+# env and secrets
+.env
+.env.*
+*.pem
+
+# misc
+.DS_Store
+npm-debug.log*

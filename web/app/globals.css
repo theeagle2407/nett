@@ -1,0 +1,213 @@
+:root {
+  --bg: #0b0b0e;
+  --surface: #101014;
+  --surface-2: #15151b;
+  --line: #26262c;
+  --line-soft: #1a1a20;
+  --text: #edede6;
+  --muted: #6e6e78;
+  --dim: #45454e;
+  --amber: #ffb224;
+  --amber-dim: rgba(255, 178, 36, 0.14);
+  --green: #3dd68c;
+  --red: #f0563c;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+input {
+  font-family: inherit;
+}
+
+::selection {
+  background: var(--amber);
+  color: var(--bg);
+}
+
+.mono {
+  font-family: var(--font-mono), monospace;
+}
+
+.eyebrow {
+  font-family: var(--font-mono), monospace;
+  font-size: 11px;
+  letter-spacing: 3px;
+  color: var(--amber);
+  text-transform: uppercase;
+}
+
+.btn-primary {
+  background: var(--amber);
+  color: var(--bg);
+  border: none;
+  border-radius: 2px;
+  font-family: var(--font-mono), monospace;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 1.5px;
+  padding: 14px 26px;
+  transition: opacity 0.15s ease;
+}
+
+.btn-primary:hover {
+  opacity: 0.88;
+}
+
+.btn-primary:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--amber);
+  border: 0.5px solid var(--amber);
+  border-radius: 2px;
+  font-family: var(--font-mono), monospace;
+  font-size: 13px;
+  letter-spacing: 1.5px;
+  padding: 14px 26px;
+  transition: background 0.15s ease;
+}
+
+.btn-ghost:hover {
+  background: var(--amber-dim);
+}
+
+.btn-ghost:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  background: transparent;
+}
+
+@keyframes grossPulse {
+  0%,
+  38% {
+    opacity: 0.85;
+  }
+  50%,
+  88% {
+    opacity: 0.12;
+  }
+  100% {
+    opacity: 0.85;
+  }
+}
+
+@keyframes netReveal {
+  0%,
+  38% {
+    opacity: 0;
+  }
+  50%,
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.edge-gross {
+  animation: grossPulse 7s ease-in-out infinite;
+}
+
+.edge-net {
+  animation: netReveal 7s ease-in-out infinite;
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fade-up {
+  animation: fadeUp 0.6s ease both;
+}
+
+/* structural frame */
+.frame {
+  border-left: 0.5px solid var(--line);
+  border-right: 0.5px solid var(--line);
+}
+
+.rule {
+  border-top: 0.5px solid var(--line);
+}
+
+.tick {
+  position: relative;
+}
+
+.tick::before,
+.tick::after {
+  content: "+";
+  position: absolute;
+  color: var(--dim);
+  font-family: var(--font-mono), monospace;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.tick::before {
+  top: -7px;
+  left: -4px;
+}
+
+.tick::after {
+  top: -7px;
+  right: -4px;
+}
+
+@keyframes blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.2;
+  }
+}
+
+.live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  animation: blink 2.4s ease-in-out infinite;
+}
+
+.redact {
+  display: inline-block;
+  background: var(--line-soft);
+  color: var(--dim);
+  padding: 0 6px;
+  letter-spacing: 1px;
+}
