@@ -1,184 +1,103 @@
-# Lumen
+<p align="center">
+  <img src="docs/logo.png" width="96" alt="NETT" />
+</p>
 
-> Turn any topic into a publication-quality research report, powered by MiniMax M3.
+<h1 align="center">NETT — The clearing house that sees nothing</h1>
 
-Lumen is a multi-agent research engine. Give it a topic and a depth level, and four specialized agents — each calling MiniMax M3 — collaborate to plan, research, synthesize, and review a complete report. The output is a self-contained, cinematic HTML document with a table of contents, an executive summary, inline citations, and a referenced bibliography, alongside structured JSON and Markdown exports.
+<p align="center">
+  Confidential multilateral netting on Ethereum. Encrypted debts in, net settlement out.<br/>
+  The contract computes the clearing — and never learns a number.
+</p>
 
-## The Problem
+<p align="center">
+  <a href="https://nett.vercel.app"><b>Live app</b></a> ·
+  <a href="https://sepolia.etherscan.io/address/0x4083238174657f2517328E24D000F055d0873D70"><b>Contract on Sepolia</b></a> ·
+  Built on the <a href="https://www.zama.org">Zama Protocol</a> (FHEVM)
+</p>
 
-Producing a well-structured research brief on an unfamiliar topic is slow and fragmented. You search, read, take notes, organize sections, draft prose, and chase down citations — often across many disconnected tools. A single language-model call, by contrast, produces a flat wall of text with no structure, no sourcing, and no quality control.
+---
 
-Lumen closes that gap. It decomposes the work the way a research team would: a director plans the sections, analysts research each one in parallel, an editor synthesizes the findings, and a reviewer checks the result. The reader gets a structured, sourced, presentation-ready report instead of an undifferentiated block of text.
+## The problem
 
-## What Lumen Does
+Businesses that trade with each other accumulate webs of mutual invoices. A owes B, B owes C, C owes A. Today every debt settles separately: more transfers, more cash locked up, weeks of float. Banks solved this a century ago with clearing houses — multilateral netting compresses the bulk of interbank settlement volume. Businesses have no access to it.
 
-Lumen runs a four-stage pipeline over MiniMax M3:
+And it has never worked on a public blockchain, for one reason: **netting requires seeing everyone's obligations.** Publishing your payables onchain exposes every supplier relationship, every price, every volume. Existing attempts route around this with zero-knowledge proofs plus trusted execution environments — off-chain machinery and trusted hardware.
 
-1. **Planner** decomposes the topic into a structured outline (4 sections for `quick`, 7 for `standard`, 10 for `deep`).
-2. **Researcher** writes each section in parallel, with inline `[n]` citation markers and a per-section reference list. Concurrency is capped at four in-flight calls.
-3. **Synthesizer** writes a three-paragraph executive summary and merges every section's citations into a single deduplicated, renumbered bibliography.
-4. **Reviewer** assesses the assembled draft and records quality notes and any flags in the report metadata. The reviewer is non-destructive — it never overwrites researched content.
+## The answer
 
-The orchestrator assembles the result into a `ResearchReport` and writes an HTML and a JSON file to the output directory.
+Fully homomorphic encryption deletes the workaround. With Zama's FHEVM, the clearing computation runs **directly on ciphertext, inside a smart contract**:
 
-## Quickstart
+1. **`register(name)`** — a company takes a seat at the clearing house (max 8 members).
+2. **`fundMargin()`** — members hold margin in encrypted balances (`euint64`), exactly how real CCPs work. Only the member can decrypt their own figures.
+3. **`recordObligation(creditor, encryptedAmount, proof)`** — the amount is encrypted in the debtor's browser before it touches the chain. Under FHE, the contract clamps the commitment to the debtor's free margin (`FHE.le` + `FHE.select`) — it guards against a shortfall it cannot see. Decrypt rights on each obligation: debtor + creditor only, enforced by the FHEVM ACL.
+4. **`runClearingCycle()`** — one transaction nets every debt multilaterally: each member's balance adjusts by encrypted inflow minus encrypted outflow. Gross never moves.
+
+### Selective transparency
+
+After each cycle the contract publishes exactly two numbers, **computed on ciphertext** and made publicly decryptable: gross volume cleared and net value moved. The compression between them is the public proof of work done, while every individual obligation stays sealed forever. Not even the deployer can read a member's balance.
+
+## Proof
+
+Live cycle #001 on Sepolia, two obligations between two members:
+
+```
+43,400.00 cUSD gross  →  18,600.00 cUSD net   (-57.1% settlement compression)
+```
+
+<p align="center"><img src="docs/ledger.png" width="720" alt="Cycle ledger showing 43,400 gross netting to 18,600" /></p>
+
+The same figures are asserted by the mock-FHE test suite, which replays the full flow — registration, funding, encrypted commitments, clearing, balance settlement, and the zero-clamp guard:
+
+```
+cd contracts
+npx hardhat test test/NettClearingHouse.ts
+# 2 passing — gross 43,400 / net 18,600 / balances 81,400 & 118,600
+```
+
+## How it flows
+
+```
+ browser                     Sepolia (FHEVM)                    relayer
+ ───────                     ───────────────                    ───────
+ encrypt amount  ──proof──►  recordObligation()
+                             ├─ clamp to free margin (FHE)
+                             ├─ commit escrow        (FHE add/sub)
+                             └─ ACL: debtor+creditor only
+                             runClearingCycle()
+                             ├─ net = inflow − outflow (FHE, per member)
+                             ├─ gross & netMoved → publicly decryptable
+                             └─ individual amounts stay ciphertext
+ read own figures ◄──EIP-712 user decryption───────────────────  ✓
+ read cycle stats ◄──public decryption─────────────────────────  ✓
+```
+
+## Stack
+
+| Layer | Tech |
+|---|---|
+| Contract | Solidity 0.8.27 · `@fhevm/solidity` 0.11 (`euint64`, ACL, public decryptability) |
+| Chain | Ethereum Sepolia — [`0x4083238174657f2517328E24D000F055d0873D70`](https://sepolia.etherscan.io/address/0x4083238174657f2517328E24D000F055d0873D70) |
+| Frontend | Next.js 16 · wagmi/viem · `@zama-fhe/relayer-sdk` (in-browser encryption, EIP-712 user decryption, public decryption) |
+| Tests | Hardhat + `@fhevm/hardhat-plugin` mock mode |
+
+## Run locally
 
 ```bash
-npm install
-npm run build
+# contracts
+cd contracts && npm install
+npx hardhat test test/NettClearingHouse.ts
 
-# Set your credentials (see Environment Variables below)
-cp .env.example .env
-# edit .env to add MINIMAX_API_KEY and MINIMAX_BASE_URL
-
-# Generate a report
-node dist/src/index.js generate --topic "Renewable Energy Transition in West Africa" --depth standard --output demo-output
-
-# Or start the web UI
-npm run serve
-# then open http://localhost:3000
+# web
+cd web && npm install
+npm run dev   # http://localhost:3000 — needs an EVM wallet on Sepolia
 ```
 
-## CLI Usage
+## Honest notes
 
-```bash
-lumen generate --topic <string> --depth <quick|standard|deep> --output <dir>
-lumen serve --port <number>
-```
+- **Margin-account model.** Members settle against encrypted internal margin accounts — faithful to how real clearing houses operate (members post margin at the CCP). Direct settlement in ERC-7984 confidential tokens (cUSDT) is the natural next step and the reason the season's composability thesis fits this design: encrypted invoices → FHE clearing → confidential token rails.
+- **Test liquidity.** The margin faucet issues test units ("cUSD", 6 decimals) and is labeled as such in the app. Every number shown in the app is read from Sepolia or decrypted from onchain ciphertext — nothing is mocked in the UI.
+- **Latency.** FHE transactions carry coprocessor time on Sepolia; the demo narrates these waits rather than hiding them.
 
-| Flag | Type | Default | Description |
-|------|------|---------|-------------|
-| `--topic` | string | (required) | The research topic to report on |
-| `--depth` | enum | `standard` | Report depth: `quick` (4 sections), `standard` (7), `deep` (10) |
-| `--output` | string | `output` | Directory where the HTML and JSON files are written |
-| `--port` | number | `3000` | Port for the `serve` command's web UI |
+## License
 
-The `generate` command shows a per-stage progress spinner and prints a summary block on completion: report title, output path, token usage, generation time, depth, model, and a preview of the executive summary.
-
-## Web UI
-
-Run `npm run serve` and open `http://localhost:3000`. The landing page has a dark, animated interface where you enter a topic, pick a depth, and watch a live progress tracker move through the four pipeline stages over a Server-Sent Events stream. When generation completes, the page shows the executive summary, download buttons for the HTML and JSON outputs, and an inline preview of the rendered report.
-
-## Output Format
-
-Every report conforms to the `ResearchReport` interface:
-
-```typescript
-interface ResearchReport {
-  metadata: ReportMetadata;
-  title: string;
-  topic: string;
-  depth: "quick" | "standard" | "deep";
-  executiveSummary: string;
-  sections: ReportSection[];
-  citations: Citation[];        // deduped, renumbered union of section citations
-}
-
-interface ReportSection {
-  id: string;                   // s1, s2, ...
-  title: string;
-  content: string;              // prose with inline [n] markers
-  citations: Citation[];
-  expectedLength: "short" | "medium" | "long";
-}
-
-interface Citation {
-  index: number;                // 1-based display number
-  title: string;                // institutional source name
-  url: string;                  // empty when no verifiable URL is available
-  snippet?: string;
-}
-
-interface ReportMetadata {
-  reportId: string;
-  topic: string;
-  depth: "quick" | "standard" | "deep";
-  model: "MiniMax-M3";
-  totalTokens: number;
-  agentRuns: 4;
-  generationMs: number;
-  createdAt: string;            // ISO-8601
-  failedSectionIds: string[];
-  reviewFlags: string[];
-}
-```
-
-The HTML renderer produces a single self-contained file. The only external request it makes is the Google Fonts stylesheet link; all CSS, the animated particle field, the table-of-contents logic, and the scroll animations are inlined.
-
-## Pipeline Architecture
-
-```
-                       topic + depth
-                            |
-                            v
-                   +-----------------+
-                   |     Planner     |   M3, temp 0.3, JSON mode
-                   +-----------------+
-                            | ReportPlan (N sections)
-                            v
-                   +-----------------+
-                   |   Researcher    |   M3, temp 0.7, up to 4 concurrent
-                   +-----------------+
-                            | ReportSection[]
-                            v
-                   +-----------------+
-                   |  Synthesizer    |   M3, temp 0.5
-                   +-----------------+
-                            | executive summary + deduped citations
-                            v
-                   +-----------------+
-                   |    Reviewer     |   M3, temp 0.2, JSON mode
-                   +-----------------+
-                            | ResearchReport
-                            v
-                   +-----------------+
-                   |  Orchestrator   |
-                   +-----------------+
-                       /         \
-                      v           v
-                +----------+  +----------+
-                |   HTML   |  |   JSON   |   (Markdown renderer also available)
-                +----------+  +----------+
-```
-
-## Environment Variables
-
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `MINIMAX_API_KEY` | yes | — | Bearer token for the MiniMax M3 endpoint |
-| `MINIMAX_BASE_URL` | no | `https://api.minimaxi.com/v1` | OpenAI-compatible base URL for chat completions |
-| `PORT` | no | `3000` | Port for the web UI server |
-
-Environment variables are read from the process environment first, then from a `.env` file in the working directory. No `dotenv` dependency is used — the loader parses `.env` directly.
-
-## Running Verification Scripts
-
-```bash
-npm run verify
-```
-
-This runs two scripts in sequence:
-
-- `scripts/verify-pipeline.ts` runs the full pipeline with a test topic and asserts the `Result` shape at each stage, that the HTML output contains the particle canvas, table of contents, executive summary, and at least one citation, and that the JSON validates against `ResearchReport`. Network-dependent checks print `SKIP` when no API key is set, so the script never crashes in a keyless environment.
-- `scripts/verify-output.ts` walks `demo-output/` and validates each HTML file (particle canvas, table of contents, footer metadata bar) and each JSON file (all required fields present).
-
-Each assertion prints `PASS`, `FAIL`, or `SKIP`, and the runner exits non-zero on any failure.
-
-## Demo Reports
-
-The `demo-output/` directory contains three reports generated by the pipeline:
-
-- `renewable-energy-west-africa.{html,json}` — standard depth, 7 sections
-- `quantum-computing-foundations.{html,json}` — standard depth, 7 sections
-- `urban-planning-lagos.{html,json}` — deep depth, 10 sections
-
-All three are real MiniMax M3 output. None of the content is hand-written.
-
-## Tech Stack
-
-- **Language:** TypeScript (strict mode, no `any`)
-- **Model:** MiniMax M3 via an OpenAI-compatible `chat/completions` endpoint
-- **CLI:** commander, ora
-- **Web server:** Express with Server-Sent Events for progress streaming
-- **Runtime:** Node.js 20+
-- **Dependencies:** no LLM SDK, no bundler, no `dotenv` — the client is a thin `fetch` wrapper and the HTML output has zero runtime dependencies
+MIT
